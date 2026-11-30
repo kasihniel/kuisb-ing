@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Class Quiz Multiplayer - Bahasa Inggris Kelas 10</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Firebase SDK -->
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-database-compat.js"></script>
+    <style>
+        .no-select { user-select: none; }
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: #0f172a; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 font-sans no-select" oncontextmenu="return false;">
+
+    <!-- LOBBY SCREEN -->
+    <div id="lobby-screen" class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-b from-slate-900 to-slate-950">
+        <div class="bg-slate-900 rounded-3xl shadow-2xl max-w-md w-full p-8 border border-slate-800">
+            <div class="text-center mb-6">
+                <div class="bg-indigo-600 text-white font-bold p-3.5 rounded-2xl inline-block mb-3 shadow-lg shadow-indigo-500/30">
+                    <i class="fa-solid fa-users text-3xl"></i>
+                </div>
+                <h1 class="text-2xl font-black tracking-wide text-white">CLASS QUIZ ARENA</h1>
+                <p class="text-xs text-slate-400 mt-1">Multiplayer Real-Time • Bahasa Inggris X SMK</p>
+            </div>
+
+            <div id="join-form" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-bold uppercase text-slate-400 mb-1.5">Nama Lengkap / Panggilan</label>
+                    <input type="text" id="player-name" placeholder="Ketik nama kamu..." class="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-800 text-white focus:ring-2 focus:ring-indigo-500 focus:outline-none text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold uppercase text-slate-400 mb-1.5">PIN Ruang Kelas (Bagikan ke Teman)</label>
+                    <input type="text" id="room-code" value="KELAS10" class="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-800 text-indigo-400 font-black tracking-widest text-center uppercase focus:ring-2 focus:ring-indigo-500 focus:outline-none text-base">
+                </div>
+                <div class="grid grid-cols-2 gap-3 pt-1">
+                    <button onclick="enterRoom(true)" class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-3.5 rounded-xl shadow-lg text-xs sm:text-sm transition">
+                        <i class="fa-solid fa-crown mr-1"></i> Buat Room (Host)
+                    </button>
+                    <button onclick="enterRoom(false)" class="bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-3.5 rounded-xl shadow-lg text-xs sm:text-sm transition">
+                        <i class="fa-solid fa-right-to-bracket mr-1"></i> Gabung Room
+                    </button>
+                </div>
+            </div>
+
+            <!-- Waiting Lobby Box -->
+            <div id="waiting-box" class="hidden mt-4 border-t border-slate-800 pt-4">
+                <div class="bg-slate-950 p-3 rounded-xl border border-slate-800 mb-4 flex justify-between items-center">
+                    <span class="text-xs text-slate-400">PIN Room: <b id="active-pin-display" class="text-indigo-400 text-sm tracking-widest"></b></span>
+                    <button onclick="copyInviteLink()" class="text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 px-2.5 py-1 rounded-lg font-semibold">
+                        <i class="fa-solid fa-copy mr-1"></i> Salin PIN
+                    </button>
+                </div>
+
+                <div class="flex justify-between items-center mb-2.5">
+                    <h3 class="text-xs font-bold uppercase text-slate-400">Teman di Room (<span id="player-count">0</span>)</h3>
+                    <span class="text-[11px] bg-emerald-500/10 text-emerald-400 px-2 py-0.5 rounded-full font-semibold animate-pulse">● Terhubung</span>
+                </div>
+                
+                <ul id="player-list" class="space-y-1.5 max-h-40 overflow-y-auto text-sm mb-4">
+                    <!-- Real-time players injected -->
+                </ul>
+
+                <div id="host-controls" class="hidden">
+                    <button onclick="hostStartGame()" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-3.5 rounded-xl shadow-lg transition">
+                        <i class="fa-solid fa-play mr-2"></i> MULAI KUIS UNTUK SEMUA
+                    </button>
+                </div>
+                <div id="guest-waiting-msg" class="hidden text-center py-3 bg-slate-950 rounded-xl border border-slate-800 text-xs text-slate-400">
+                    <i class="fa-solid fa-spinner fa-spin mr-1.5 text-indigo-400"></i> Menunggu Host memulai kuis...
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- QUIZ PLAY SCREEN -->
+    <div id="quiz-screen" class="hidden min-h-screen flex flex-col max-w-4xl mx-auto p-4 justify-between">
+        <header class="bg-slate-900 border border-slate-800 px-5 py-3.5 rounded-2xl flex flex-wrap justify-between items-center gap-3 shadow-lg mt-2">
+            <div class="flex items-center space-x-3">
+                <span id="q-badge" class="bg-indigo-600 text-white text-xs font-extrabold px-3 py-1.5 rounded-lg">1 / 40</span>
+                <span id="q-type-badge" class="bg-slate-800 text-slate-300 text-xs font-bold px-2.5 py-1 rounded-lg border border-slate-700">Pilihan Ganda</span>
+                <span id="materi-badge" class="hidden sm:inline-block text-xs text-slate-400 font-medium">Descriptive Text</span>
+            </div>
+            
+            <div class="flex items-center space-x-3">
+                <div class="bg-slate-950 border border-slate-800 px-3.5 py-1.5 rounded-xl flex items-center space-x-2">
+                    <i class="fa-solid fa-bolt text-amber-400 text-xs"></i>
+                    <span id="live-score" class="font-bold text-white text-sm">0</span>
+                </div>
+                <div class="bg-slate-950 border border-slate-800 px-3.5 py-1.5 rounded-xl flex items-center space-x-2">
+                    <i class="fa-solid fa-stopwatch text-rose-400 text-xs"></i>
+                    <span id="timer" class="font-mono font-bold text-rose-400 text-sm">40s</span>
+                </div>
+            </div>
+        </header>
+
+        <main class="bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 my-4 shadow-xl flex-1 flex flex-col justify-center">
+            <div id="reading-box" class="mb-5 p-4 bg-slate-950/80 border-l-4 border-indigo-500 text-sm rounded-r-xl hidden leading-relaxed text-slate-300"></div>
+            <p id="question-text" class="text-white font-bold text-base sm:text-lg mb-6 leading-relaxed">Memuat soal...</p>
+            <div id="options-container" class="space-y-3"></div>
+
+            <div id="complex-submit-box" class="hidden mt-6 pt-4 border-t border-slate-800 flex justify-between items-center">
+                <span class="text-xs text-purple-400 font-semibold"><i class="fa-solid fa-check-double mr-1"></i> Pilih semua jawaban benar lalu klik Kirim</span>
+                <button onclick="submitComplexAnswer()" id="btn-submit-complex" class="bg-purple-600 hover:bg-purple-500 text-white font-bold px-6 py-2.5 rounded-xl text-sm shadow-lg transition">
+                    Kirim Jawaban <i class="fa-solid fa-paper-plane ml-1"></i>
+                </button>
+            </div>
+        </main>
+
+        <footer class="bg-slate-900 border border-slate-800 px-5 py-3 rounded-2xl flex justify-between items-center mb-2 text-xs text-slate-400">
+            <span>Pemain: <b id="footer-player-name" class="text-white">-</b></span>
+            <div class="w-40 sm:w-64 bg-slate-950 h-2 rounded-full overflow-hidden border border-slate-800">
+                <div id="progress-bar" class="bg-indigo-500 h-full transition-all duration-300" style="width: 2.5%;"></div>
+            </div>
+            <span id="streak-badge" class="font-bold text-amber-400"><i class="fa-solid fa-fire"></i> Streak: 0</span>
+        </footer>
+    </div>
+
+    <!-- RESULT & REALTIME LEADERBOARD SCREEN -->
+    <div id="result-screen" class="hidden min-h-screen flex items-center justify-center p-4 bg-slate-950">
+        <div class="bg-slate-900 rounded-3xl shadow-2xl max-w-xl w-full p-8 border border-slate-800">
+            <div class="text-center mb-6">
+                <div class="w-16 h-16 bg-amber-500/10 text-amber-400 rounded-2xl flex items-center justify-center text-3xl mx-auto mb-3 border border-amber-500/20">
+                    <i class="fa-solid fa-trophy"></i>
+                </div>
+                <h2 class="text-2xl font-black text-white">KLASEMEN LIVE KELAS</h2>
+                <p class="text-xs text-slate-400 mt-1">Skor Kamu: <b id="final-score-display" class="text-indigo-400">0</b> pts (<span id="final-correct">0</span>/40 Benar)</p>
+            </div>
+
+            <div class="bg-slate-950 rounded-2xl p-4 mb-6 border border-slate-800">
+                <div class="flex justify-between items-center mb-3 pb-2 border-b border-slate-800/80 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                    <span>Peringkat & Nama Pemain</span>
+                    <span>Status & Skor</span>
+                </div>
+                <div id="leaderboard-list" class="space-y-2 max-h-64 overflow-y-auto">
+                    <!-- Live Leaderboard -->
+                </div>
+            </div>
+
+            <button onclick="location.reload()" class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-3.5 rounded-xl shadow-lg transition text-sm">
+                <i class="fa-solid fa-rotate-right mr-1"></i> Keluar / Main Lagi
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // Cukup masukkan databaseURL milikmu di sini:
+        const firebaseConfig = {
+            databaseURL: "https://asas-bing-default-rtdb.firebaseio.com"
+        };
+
+        let db = null;
+        try {
+            if (firebaseConfig.databaseURL) {
+                firebase.initializeApp(firebaseConfig);
+                db = firebase.database();
+            }
+        } catch (e) {
+            console.error("Firebase error:", e);
+        }
+
+        // Database 40 Soal Kelas 10 SMK
+        const quizData = [
+            { id: 1, type: "pg", materi: "Descriptive Text", passage: "Tanjung Puting National Park is a globally renowned international ecotourism destination in Borneo, famous for its orangutan conservation. Visitors can explore the park by riding traditional boats called klotok while observing wildlife in their natural habitat.", question: "What is the primary communicative purpose of the text above?", options: ["To persuade readers to donate to the orangutan project", "To describe the specific features and attractions of Tanjung Puting National Park", "To retell the writer's unforgettable personal vacation in Borneo", "To explain steps on how to build a traditional klotok boat", "To argue why national parks are better than amusement parks"], answer: 1 },
+            { id: 2, type: "pg", materi: "Descriptive Text", passage: "Tanjung Puting National Park is a globally renowned international ecotourism destination in Borneo, famous for its orangutan conservation.", question: "The opening sentence above functions as which part of the descriptive text structure?", options: ["Identification", "Description", "Orientation", "Reorientation", "Resolution"], answer: 0 },
+            { id: 3, type: "pg", materi: "Descriptive Text", passage: "Located in the heart of Borneo, this national park offers breathtaking views of tropical rainforests and winding rivers.", question: "In the phrase '...breathtaking views...', what part of speech is the word 'breathtaking'?", options: ["Noun", "Adjective", "Adverb", "Verb", "Pronoun"], answer: 1 },
+            { id: 4, type: "pg", materi: "Descriptive Text", passage: "Visitors can explore the park by riding traditional boats called klotok while observing proboscis monkeys and colorful birds.", question: "Based on the text, how do visitors explore Tanjung Puting National Park?", options: ["By walking through the thick jungle without a guide", "By using modern high-speed motorboats across the ocean", "By riding traditional local boats known as klotok", "By riding elephants provided by the sanctuary", "By flying in small helicopters above the forest"], answer: 2 },
+            { id: 5, type: "pg", materi: "Descriptive Text", passage: "Tanjung Puting National Park is famous for its orangutan conservation, tropical rainforests, and winding rivers.", question: "Which statement is completely accurate according to the passage?", options: ["Tanjung Puting is an urban amusement park in Jakarta.", "The primary animal featured in the conservation area is the orangutan.", "Visitors are strictly prohibited from entering the rivers.", "There are no wild animals living in the rainforest.", "The park is only open during the winter season."], answer: 1 },
+            { id: 6, type: "pg", materi: "Descriptive Text", passage: "Our school library is a very cozy and quiet place. It has large glass windows that let bright sunlight in.", question: "Which sentence is best to add to further develop this descriptive paragraph?", options: ["The cafeteria sells delicious fried chicken during lunchtime.", "Rows of wooden bookshelves neatly arranged with encyclopedias and novels fill the room.", "The football team won the regional trophy last weekend.", "Students must wear complete uniforms every Monday morning.", "Traffic on the main street was very heavy this morning."], answer: 1 },
+            { id: 7, type: "pg", materi: "Parts of Speech", question: "Identify the interjection in the sentence: 'Wow! That vocational student won the national robotics competition.'", options: ["That", "won", "Wow!", "national", "student"], answer: 2 },
+            { id: 8, type: "pg", materi: "Parts of Speech", question: "Choose the correct words: 'Rian is a ... (1) mechanic; he repairs broken engines very ... (2).'", options: ["(1) carefully, (2) careful", "(1) careful, (2) carefully", "(1) care, (2) carefulness", "(1) carefully, (2) carefully", "(1) careless, (2) care"], answer: 1 },
+            { id: 9, type: "pg", materi: "Simple Present", question: "Which sentence correctly uses Simple Present Tense to express a daily habit or routine?", options: ["She visited her grandparents in Bandung yesterday.", "The students practice workshop skills every Tuesday.", "They are building a new prototype car right now.", "We will graduate from vocational school next year.", "The mechanic was fixing the transmission when I arrived."], answer: 1 },
+            { id: 10, type: "pg", materi: "Simple Present", question: "Change into the correct negative form: 'My older brother works at the automotive workshop.'", options: ["My older brother do not work at the automotive workshop.", "My older brother does not works at the automotive workshop.", "My older brother does not work at the automotive workshop.", "My older brother is not work at the automotive workshop.", "My older brother did not worked at the automotive workshop."], answer: 2 },
+            { id: 11, type: "pg", materi: "Simple Past", question: "Which time signal is most typically used in a Simple Past Tense sentence?", options: ["At the moment", "Tomorrow morning", "Last semester", "Every single day", "Currently"], answer: 2 },
+            { id: 12, type: "pg", materi: "Simple Past", question: "Complete with the correct regular verb: 'All students ... (participate) in the ceremony last Monday.'", options: ["participate", "participates", "participated", "participating", "will participate"], answer: 2 },
+            { id: 13, type: "pg", materi: "Simple Past", question: "Complete with the correct irregular verb: 'Sinta ... (buy) a new set of drawing tools yesterday.'", options: ["buy", "buys", "bought", "buying", "is buying"], answer: 2 },
+            { id: 14, type: "pg", materi: "Recount Text", passage: "Last month, our school held an annual vocational exhibition. Department majors displayed their best technological projects, and our team won the first prize.", question: "What is the social function of the recount text above?", options: ["To explain how to build an electric motorcycle", "To describe what an exhibition looks like generally", "To retell past events or experiences for information or entertainment", "To persuade readers to enroll in the school", "To debate whether exhibitions are useful"], answer: 2 },
+            { id: 15, type: "pg", materi: "Recount Text", passage: "Last month, our school held an annual vocational exhibition. Visitors crowded our booth enthusiastically, and our team won the first prize.", question: "What did the writer's team achieve during the exhibition?", options: ["They sold all the motorcycles to visitors.", "They won the first prize for their projects.", "They built a smart home system on the spot.", "They became the committee organizers.", "They received a scholarship abroad."], answer: 1 },
+            { id: 16, type: "pg", materi: "Recount Text", passage: "First, we prepared all components. After that, we assembled the chassis. Finally, we tested the machine successfully.", question: "Which sequencing word indicates the final event in the sequence?", options: ["First", "After that", "Finally", "Last month", "Suddenly"], answer: 2 },
+            { id: 17, type: "pg", materi: "Recount Text", passage: "Visitors crowded our booth enthusiastically, asking many questions about our solar-powered generator.", question: "What can be inferred about the visitors' reaction toward the booth?", options: ["They ignored the exhibition completely.", "They were very interested and excited.", "They complained about the crowded room.", "They asked for ticket refunds.", "They were confused by the technology."], answer: 1 },
+            { id: 18, type: "pg", materi: "Historical Recount", passage: "Bandung Sea of Fire occurred on March 24, 1946. About 200,000 residents burned their homes to prevent Allied forces from using the city as a military base.", question: "What is the primary purpose of writing this historical recount text?", options: ["To entertain readers with a fictional story", "To inform readers about historical events and heroic actions in 1946", "To describe house architecture in Bandung", "To instruct how to burn houses safely", "To persuade tourists to visit monuments"], answer: 1 },
+            { id: 19, type: "pg", materi: "Historical Recount", passage: "About 200,000 residents of Bandung evacuated and burned their homes to prevent Allied forces from using the city as a strategic base.", question: "What can we conclude about the attitude of Bandung residents during the event?", options: ["They surrendered easily without resistance.", "They were selfish and only saved personal items.", "They demonstrated extraordinary patriotism and sacrifice for independence.", "They collaborated with Allied forces.", "They were disorganized during evacuation."], answer: 2 },
+            { id: 20, type: "pg", materi: "Recount Text", passage: "Last week, our class went on an industrial visit to a car manufacturing factory. We observed how robots welded car bodies.", question: "Which is the most appropriate concluding sentence for this recount text?", options: ["We hope to buy a sports car next week.", "It was an inspiring and educational experience that broadened our knowledge.", "Cooking lessons will be held tomorrow morning.", "The factory manager cooked delicious lunch.", "Therefore, we must clean our classroom."], answer: 1 },
+            { id: 21, type: "pg", materi: "Imperative Verbs", question: "What is the primary function of an imperative sentence in a workshop manual?", options: ["To ask questions about technical specs", "To give direct commands, instructions, or orders", "To express sudden emotional feelings", "To describe past personal experiences", "To state general permanent truths"], answer: 1 },
+            { id: 22, type: "pg", materi: "Imperative Verbs", question: "Choose the correct negative imperative sentence for a workshop safety rule:", options: ["You do not touch the socket with wet hands.", "Don't touch the electrical socket with wet hands!", "Not touching the electrical socket.", "Please you don't touching the socket.", "Doesn't touch the electrical socket."], answer: 1 },
+            { id: 23, type: "pg", materi: "Imperative Verbs", question: "Which instruction is the most effective and clear for operating a lathe machine?", options: ["Maybe you can look at the machine if you want.", "Wear safety goggles before operating the lathe machine.", "The lathe machine is a wonderful tool.", "Why don't we think about turning it on?", "Hoping you will not forget the machine."], answer: 1 },
+            { id: 24, type: "pg", materi: "Imperative Verbs", question: "Arrange steps to turn on a computer logically: (1) Press CPU power button (2) Connect power cable (3) Wait for desktop screen (4) Turn on monitor", options: ["2 - 4 - 1 - 3", "1 - 2 - 3 - 4", "4 - 3 - 2 - 1", "2 - 1 - 4 - 3", "3 - 2 - 1 - 4"], answer: 3 },
+            { id: 25, type: "pg", materi: "Adverbs", question: "Identify the adverb of manner: 'The vocational student carefully soldered the tiny wires on the circuit board.'", options: ["vocational", "carefully", "soldered", "tiny", "board"], answer: 1 },
+            { id: 26, type: "pg", materi: "Procedure Evaluation", passage: "Chain maintenance: (1) Clean chain with brush. (2) Wipe dry with cloth. (3) Apply lubricant evenly. (4) Wash engine with hot boiling oil.", question: "Which step is inappropriate and potentially dangerous?", options: ["Step 1", "Step 2", "Step 3", "Step 4", "None of them"], answer: 3 },
+            { id: 27, type: "pg", materi: "Procedure Text", question: "To create a procedure text on how to use a treadmill safely, what should be the opening section?", options: ["A scary story about gym accidents", "The goal or title (e.g., How to Use a Treadmill Safely)", "A biography of the inventor", "The conclusion of the workout", "An argument about exercising"], answer: 1 },
+            { id: 28, type: "pg", materi: "Procedure Tips", passage: "Battery care tips: Avoid using your phone while charging, keep it away from direct sunlight, and don't let it drop below 10% frequently.", question: "What is the long-term benefit of following these tips?", options: ["The phone becomes waterproof instantly.", "The battery lifespan will last longer and degrade slower.", "Internet speed increases significantly.", "Screen size expands automatically.", "Memory capacity doubles."], answer: 1 },
+            { id: 29, type: "pg", materi: "Safety Instructions", passage: "Electrical fire procedure: (1) Do not throw water on equipment. (2) Cut off the main power supply immediately. (3) Use a Class C fire extinguisher.", question: "What is the critical first action to stop the electrical hazard?", options: ["Pour buckets of water onto the panel.", "Run around screaming for help.", "Cut off the main power supply immediately.", "Open all windows to let smoke out.", "Take photos of the fire."], answer: 2 },
+            { id: 30, type: "pg", materi: "Grammar & Context", question: "Choose the correct sentence describing a workshop rule:", options: ["Students always wears helmets in the lab.", "Students must wear safety helmets inside the workshop.", "Students wearing helmets yesterday.", "Students does not wear helmets.", "Students is wear helmets."], answer: 1 },
+
+            // --- 31 - 40: PILIHAN GANDA KOMPLEKS ---
+            { id: 31, type: "complex", materi: "Safety Instructions", passage: "Workshop Rules: Always wear safety glasses when cutting metals. Do not wear loose clothing or dangling jewelry near spinning machines. Never touch moving parts of a lathe.", question: "Which statements are correct safety rules according to the text? (Pilih semua jawaban benar)", options: ["Safety glasses must be worn when cutting metals.", "Workers may wear long dangling scarves near spinning machines.", "Touching moving parts of a lathe machine is strictly forbidden.", "Loose clothing should be avoided near rotating machinery.", "Safety glasses are optional for experienced workers."], answers: [0, 2, 3] },
+            { id: 32, type: "complex", materi: "Favorite Athlete", passage: "Ichi is a professional swimmer. He has broad shoulders, an athletic build, and trains vigorously every morning. He is known for his discipline, humility, and determination to break national records.", question: "Which descriptions accurately reflect Ichi's physical and personal traits? (Pilih semua jawaban benar)", options: ["He has an athletic build with broad shoulders.", "He dislikes swimming and rarely visits the pool.", "He is known for his discipline and humility.", "His goal is to break national swimming records.", "He works as a mechanic in a garage."], answers: [0, 2, 3] },
+            { id: 33, type: "complex", materi: "Favorite Athlete", passage: "Ichi is a professional swimmer. He has broad shoulders, an athletic build, and trains vigorously every morning.", question: "Which words from the text function as adjectives? (Pilih semua jawaban benar)", options: ["professional", "swimmer", "athletic", "vigorously", "broad"], answers: [0, 2, 4] },
+            { id: 34, type: "complex", materi: "Favorite Athlete", passage: "Riko is a talented tennis player. He stands tall, has agile footwork on the court, and possesses a powerful baseline smash that defeats opponents easily.", question: "What are the correct statements regarding Riko's traits? (Pilih semua jawaban benar)", options: ["He plays tennis skillfully.", "He has agile footwork on the court.", "He is a basketball coach.", "He has a powerful baseline smash.", "He never wins any matches."], answers: [0, 1, 3] },
+            { id: 35, type: "complex", materi: "Favorite Athlete", passage: "Beyond his tennis skills, Riko is very friendly, always encourages junior players, and defeats his rivals easily with his smash.", question: "Which are Riko's positive non-physical traits and achievements? (Pilih semua jawaban benar)", options: ["He is very friendly toward others.", "He always encourages junior players.", "He is arrogant toward beginners.", "He defeats opponents easily with his smash.", "He plays football professionally."], answers: [0, 1, 3] },
+            { id: 36, type: "complex", materi: "Recount (Sports)", passage: "Last Sunday, our school football team played in the final match. We were nervous at first because the opposing team defended fiercely. However, through teamwork, we scored the winning goal in the final minutes.", question: "Which statements accurately reflect the feelings and events in the text? (Pilih semua jawaban benar)", options: ["The team felt nervous at the beginning.", "The opposing team played without defense.", "The school team won through teamwork.", "The winning goal was scored in the final minutes.", "The match took place on Wednesday."], answers: [0, 2, 3] },
+            { id: 37, type: "complex", materi: "Recount Text", passage: "The final basketball match was challenging because our main captain was injured, the opposing team had taller players, and the stadium supporters cheered overwhelmingly loud for our rivals.", question: "What factors made the basketball final match difficult? (Pilih semua jawaban benar)", options: ["The main captain suffered an injury.", "The opposing team had taller players.", "The referee disqualified our players.", "Stadium supporters cheered loudly for the rivals.", "The weather was freezing cold."], answers: [0, 1, 3] },
+            { id: 38, type: "complex", materi: "Personal Recount", passage: "Yesterday, I joined a mechanics competition. I woke up at 5 AM, checked my tools carefully, and arrived on time. Although the test was tough, I successfully assembled the engine.", question: "Which statements are true according to the personal recount? (Pilih semua jawaban benar)", options: ["The writer joined a mechanics competition.", "The writer woke up at 5 AM yesterday.", "The writer arrived late at the venue.", "The test was considered tough.", "The writer failed to assemble the engine."], answers: [0, 1, 3] },
+            { id: 39, type: "complex", materi: "Procedure Manual", passage: "Soldering Iron Safety: (1) Always place it on a stable metal stand when not in use. (2) Keep the cord away from hot surfaces. (3) Never touch the metal tip directly.", question: "What are the logical reasons behind these safety instructions? (Pilih semua jawaban benar)", options: ["To prevent accidental burns from the hot tip.", "To avoid melting the electrical cord.", "To make the iron heat up slower.", "To prevent damaging the workbench table.", "To increase workshop voltage."], answers: [0, 1, 3] },
+            { id: 40, type: "complex", materi: "Procedure Recipe", passage: "Omelet Recipe: (1) Crack two eggs into a bowl. (2) Add a pinch of salt and whisk for 2 minutes. (3) Pour into a heated pan with butter. (4) Cook for 3 minutes until golden brown.", question: "Which conclusions are accurate regarding the cooking process? (Pilih semua jawaban benar)", options: ["Butter is used in the frying pan.", "Salt is added before whisking.", "Eggs are baked in an oven.", "Whisking duration is 2 minutes.", "Final product should look golden brown."], answers: [0, 1, 3, 4] }
+        ];
+
+        let playerId = "player_" + Math.random().toString(36).substr(2, 9);
+        let playerName = "";
+        let roomCode = "";
+        let isHost = false;
+        let currentIdx = 0;
+        let score = 0;
+        let correctAnswersCount = 0;
+        let streak = 0;
+        let timerInterval;
+        let timeLeft = 40;
+        let selectedComplexOptions = [];
+        let isAnswered = false;
+        let gameStarted = false;
+
+        function enterRoom(hostMode) {
+            if (!db) {
+                alert("Database Firebase belum terhubung!");
+                return;
+            }
+
+            const nameInput = document.getElementById('player-name').value.trim();
+            const codeInput = document.getElementById('room-code').value.trim().toUpperCase();
+
+            if (!nameInput || !codeInput) {
+                alert("Masukkan Nama dan PIN Room!");
+                return;
+            }
+
+            playerName = nameInput;
+            roomCode = codeInput;
+            isHost = hostMode;
+
+            const roomRef = db.ref('rooms/' + roomCode);
+
+            if (isHost) {
+                roomRef.set({ status: 'waiting', hostId: playerId, createdAt: Date.now() });
+            }
+
+            const playerRef = db.ref(`rooms/${roomCode}/players/${playerId}`);
+            playerRef.set({ name: playerName, score: 0, finished: false, isHost: isHost });
+            playerRef.onDisconnect().remove();
+
+            document.getElementById('join-form').classList.add('hidden');
+            document.getElementById('waiting-box').classList.remove('hidden');
+            document.getElementById('active-pin-display').innerText = roomCode;
+
+            if (isHost) {
+                document.getElementById('host-controls').classList.remove('hidden');
+            } else {
+                document.getElementById('guest-waiting-msg').classList.remove('hidden');
+            }
+
+            db.ref(`rooms/${roomCode}/players`).on('value', (snapshot) => {
+                const players = snapshot.val() || {};
+                const playerKeys = Object.keys(players);
+                document.getElementById('player-count').innerText = playerKeys.length;
+
+                const list = document.getElementById('player-list');
+                list.innerHTML = "";
+
+                playerKeys.forEach(key => {
+                    const p = players[key];
+                    const isSelf = key === playerId;
+                    list.innerHTML += `
+                        <li class="${isSelf ? 'bg-indigo-600/20 border-indigo-500/40' : 'bg-slate-950/60 border-slate-800'} border px-3.5 py-2 rounded-xl flex items-center justify-between">
+                            <span class="font-bold text-sm ${isSelf ? 'text-white' : 'text-slate-300'}">
+                                <i class="fa-solid ${p.isHost ? 'fa-crown text-amber-400' : 'fa-user text-slate-500'} mr-2"></i>${p.name}
+                            </span>
+                            <span class="text-[10px] ${isSelf ? 'bg-indigo-600 text-white' : 'text-emerald-400'} px-2 py-0.5 rounded-md font-bold">
+                                ${isSelf ? 'KAMU' : 'SIAP'}
+                            </span>
+                        </li>
+                    `;
+                });
+            });
+
+            db.ref(`rooms/${roomCode}/status`).on('value', (snapshot) => {
+                if (snapshot.val() === 'playing' && !gameStarted) {
+                    gameStarted = true;
+                    startQuizUI();
+                }
+            });
+        }
+
+        function copyInviteLink() {
+            navigator.clipboard.writeText(roomCode);
+            alert("PIN Room (" + roomCode + ") disalin!");
+        }
+
+        function hostStartGame() {
+            db.ref(`rooms/${roomCode}`).update({ status: 'playing' });
+        }
+
+        function startQuizUI() {
+            document.getElementById('lobby-screen').classList.add('hidden');
+            document.getElementById('quiz-screen').classList.remove('hidden');
+            document.getElementById('footer-player-name').innerText = playerName;
+            loadQuestion(0);
+        }
+
+        function loadQuestion(idx) {
+            currentIdx = idx;
+            isAnswered = false;
+            selectedComplexOptions = [];
+            const q = quizData[idx];
+
+            document.getElementById('q-badge').innerText = `${idx + 1} / ${quizData.length}`;
+            document.getElementById('materi-badge').innerText = q.materi;
+            document.getElementById('progress-bar').style.width = `${((idx + 1) / quizData.length) * 100}%`;
+
+            const typeBadge = document.getElementById('q-type-badge');
+            const complexBox = document.getElementById('complex-submit-box');
+
+            if (q.type === "pg") {
+                typeBadge.innerText = "Pilihan Ganda";
+                typeBadge.className = "bg-indigo-500/10 text-indigo-400 text-xs font-bold px-2.5 py-1 rounded-lg border border-indigo-500/20";
+                complexBox.classList.add('hidden');
+            } else {
+                typeBadge.innerText = "PG Kompleks (>1 Jawaban)";
+                typeBadge.className = "bg-purple-500/10 text-purple-400 text-xs font-bold px-2.5 py-1 rounded-lg border border-purple-500/20";
+                complexBox.classList.remove('hidden');
+                document.getElementById('btn-submit-complex').disabled = false;
+            }
+
+            const readingBox = document.getElementById('reading-box');
+            if (q.passage) {
+                readingBox.innerText = q.passage;
+                readingBox.classList.remove('hidden');
+            } else {
+                readingBox.classList.add('hidden');
+            }
+
+            document.getElementById('question-text').innerText = q.question;
+
+            const optContainer = document.getElementById('options-container');
+            optContainer.innerHTML = "";
+
+            q.options.forEach((optText, optIdx) => {
+                const btn = document.createElement('button');
+                btn.id = `opt-btn-${optIdx}`;
+                btn.className = "w-full text-left p-4 rounded-2xl bg-slate-950 border border-slate-800 hover:border-indigo-500/60 hover:bg-slate-900/90 transition font-medium text-sm flex items-center space-x-3.5 group";
+                
+                const indicatorIcon = q.type === "pg" 
+                    ? `<span class="w-7 h-7 rounded-lg bg-slate-900 border border-slate-700 text-slate-400 group-hover:text-indigo-400 flex items-center justify-center text-xs font-black shrink-0">${String.fromCharCode(65 + optIdx)}</span>`
+                    : `<span id="chk-box-${optIdx}" class="w-6 h-6 rounded-md bg-slate-900 border border-slate-700 text-transparent flex items-center justify-center text-xs shrink-0"><i class="fa-solid fa-check"></i></span>`;
+
+                btn.innerHTML = `${indicatorIcon}<span class="text-slate-200 leading-snug">${optText}</span>`;
+
+                if (q.type === "pg") {
+                    btn.onclick = () => handleSingleChoice(optIdx, q);
+                } else {
+                    btn.onclick = () => toggleComplexChoice(optIdx);
+                }
+
+                optContainer.appendChild(btn);
+            });
+
+            startTimer(q.type === "complex" ? 60 : 40);
+        }
+
+        function handleSingleChoice(selectedIdx, q) {
+            if (isAnswered) return;
+            isAnswered = true;
+            clearInterval(timerInterval);
+
+            const allBtns = document.getElementById('options-container').querySelectorAll('button');
+            allBtns.forEach(b => b.disabled = true);
+
+            const chosenBtn = document.getElementById(`opt-btn-${selectedIdx}`);
+            const correctBtn = document.getElementById(`opt-btn-${q.answer}`);
+
+            if (selectedIdx === q.answer) {
+                chosenBtn.classList.add('bg-emerald-500/20', 'border-emerald-500');
+                streak++;
+                correctAnswersCount++;
+                score += (100 + Math.round(timeLeft * 2) + (streak * 10));
+            } else {
+                chosenBtn.classList.add('bg-rose-500/20', 'border-rose-500');
+                correctBtn.classList.add('bg-emerald-500/20', 'border-emerald-500');
+                streak = 0;
+            }
+
+            syncScoreToFirebase(false);
+            setTimeout(goToNext, 1300);
+        }
+
+        function toggleComplexChoice(optIdx) {
+            if (isAnswered) return;
+            const btn = document.getElementById(`opt-btn-${optIdx}`);
+            const chk = document.getElementById(`chk-box-${optIdx}`);
+
+            if (selectedComplexOptions.includes(optIdx)) {
+                selectedComplexOptions = selectedComplexOptions.filter(i => i !== optIdx);
+                btn.classList.remove('bg-purple-500/15', 'border-purple-500');
+                chk.classList.remove('bg-purple-600', 'border-purple-500', 'text-white');
+                chk.classList.add('text-transparent');
+            } else {
+                selectedComplexOptions.push(optIdx);
+                btn.classList.add('bg-purple-500/15', 'border-purple-500');
+                chk.classList.add('bg-purple-600', 'border-purple-500', 'text-white');
+                chk.classList.remove('text-transparent');
+            }
+        }
+
+        function submitComplexAnswer() {
+            if (isAnswered) return;
+            if (selectedComplexOptions.length === 0) {
+                alert("Pilih minimal satu jawaban!");
+                return;
+            }
+
+            isAnswered = true;
+            clearInterval(timerInterval);
+            document.getElementById('btn-submit-complex').disabled = true;
+
+            const q = quizData[currentIdx];
+            const allBtns = document.getElementById('options-container').querySelectorAll('button');
+            allBtns.forEach(b => b.disabled = true);
+
+            const sortedUser = [...selectedComplexOptions].sort();
+            const sortedCorrect = [...q.answers].sort();
+            const isExactMatch = JSON.stringify(sortedUser) === JSON.stringify(sortedCorrect);
+
+            q.options.forEach((_, idx) => {
+                const btn = document.getElementById(`opt-btn-${idx}`);
+                if (q.answers.includes(idx)) {
+                    btn.classList.remove('bg-purple-500/15', 'border-purple-500');
+                    btn.classList.add('bg-emerald-500/20', 'border-emerald-500');
+                } else if (selectedComplexOptions.includes(idx)) {
+                    btn.classList.remove('bg-purple-500/15', 'border-purple-500');
+                    btn.classList.add('bg-rose-500/20', 'border-rose-500');
+                }
+            });
+
+            if (isExactMatch) {
+                streak++;
+                correctAnswersCount++;
+                score += (150 + Math.round(timeLeft * 2));
+            } else {
+                streak = 0;
+            }
+
+            syncScoreToFirebase(false);
+            setTimeout(goToNext, 1600);
+        }
+
+        function syncScoreToFirebase(isDone) {
+            document.getElementById('live-score').innerText = score;
+            document.getElementById('streak-badge').innerHTML = `<i class="fa-solid fa-fire"></i> Streak: ${streak}`;
+
+            if (db) {
+                db.ref(`rooms/${roomCode}/players/${playerId}`).update({
+                    score: score,
+                    finished: isDone
+                });
+            }
+        }
+
+        function startTimer(seconds) {
+            clearInterval(timerInterval);
+            timeLeft = seconds;
+            document.getElementById('timer').innerText = `${timeLeft}s`;
+
+            timerInterval = setInterval(() => {
+                timeLeft--;
+                document.getElementById('timer').innerText = `${timeLeft}s`;
+                if (timeLeft <= 0) {
+                    clearInterval(timerInterval);
+                    streak = 0;
+                    syncScoreToFirebase(false);
+                    goToNext();
+                }
+            }, 1000);
+        }
+
+        function goToNext() {
+            if (currentIdx < quizData.length - 1) {
+                loadQuestion(currentIdx + 1);
+            } else {
+                finishGame();
+            }
+        }
+
+        function finishGame() {
+            syncScoreToFirebase(true);
+            document.getElementById('quiz-screen').classList.add('hidden');
+            document.getElementById('result-screen').classList.remove('hidden');
+
+            document.getElementById('final-score-display').innerText = score;
+            document.getElementById('final-correct').innerText = correctAnswersCount;
+
+            db.ref(`rooms/${roomCode}/players`).on('value', (snapshot) => {
+                const playersObj = snapshot.val() || {};
+                let rankings = Object.keys(playersObj).map(key => ({
+                    id: key,
+                    name: playersObj[key].name,
+                    points: playersObj[key].score || 0,
+                    finished: playersObj[key].finished || false
+                }));
+
+                rankings.sort((a, b) => b.points - a.points);
+
+                const lbContainer = document.getElementById('leaderboard-list');
+                lbContainer.innerHTML = "";
+
+                rankings.forEach((item, rankIdx) => {
+                    const rankNumber = rankIdx + 1;
+                    const isSelf = item.id === playerId;
+                    let badgeColor = "bg-slate-800 text-slate-400";
+                    if (rankNumber === 1) badgeColor = "bg-amber-500 text-slate-950";
+                    else if (rankNumber === 2) badgeColor = "bg-slate-300 text-slate-950";
+                    else if (rankNumber === 3) badgeColor = "bg-amber-700 text-white";
+
+                    const statusBadge = item.finished 
+                        ? `<span class="text-[10px] text-emerald-400 mr-2">Selesai</span>` 
+                        : `<span class="text-[10px] text-amber-400 mr-2 animate-pulse">Mengerjakan...</span>`;
+
+                    lbContainer.innerHTML += `
+                        <div class="flex justify-between items-center ${isSelf ? 'bg-indigo-600/20 border-indigo-500/50' : 'bg-slate-900/70 border-slate-800/80'} px-4 py-3 rounded-xl border">
+                            <div class="flex items-center space-x-3">
+                                <span class="w-6 h-6 rounded-lg ${badgeColor} text-xs font-black flex items-center justify-center">${rankNumber}</span>
+                                <span class="font-bold text-sm ${isSelf ? 'text-white' : 'text-slate-300'}">
+                                    ${item.name} ${isSelf ? '<span class="text-[10px] bg-indigo-600 text-white px-1.5 py-0.5 rounded ml-1">KAMU</span>' : ''}
+                                </span>
+                            </div>
+                            <div class="flex items-center">
+                                ${statusBadge}
+                                <span class="font-mono font-black text-sm ${isSelf ? 'text-indigo-400' : 'text-slate-400'}">${item.points} pts</span>
+                            </div>
+                        </div>
+                    `;
+                });
+            });
+        }
+    </script>
+</body>
+</html>
